@@ -1,0 +1,4 @@
+torch
+tiktoken
+matplotlib
+transformers   # Sprint 6: só para baixar os pesos pré-treinados do GPT-2

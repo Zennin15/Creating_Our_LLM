@@ -1,0 +1,42 @@
+SPRINT 6 - ANÁLISE DOS RESULTADOS (Entregáveis 2, 4 e 5)
+========================================================
+ATENÇÃO: os números abaixo precisam ser preenchidos com a SUA execução. Cada script grava um resumo_metricas.txt em
+Experiments/results/sprint6/. Os campos [PREENCHER] indicam onde colar. As perguntas orientam a discussão.
+
+1. PESOS ALEATÓRIOS x PRÉ-TREINADOS (Experiments/results/sprint6/pesos_pretreinados/comparacao.txt)
+   Loss / perplexity (the-verdict, janelas de 256) | aleatório: [PREENCHER] | pré-treinado: [PREENCHER]
+   Texto gerado (mesmo prompt/seed)                | aleatório: [PREENCHER] | pré-treinado: [PREENCHER]
+   Discussão: o que a diferença mostra sobre o que o pré-treinamento já ensinou? O aleatório ficou perto de ln(50257) = 10,82?
+
+2. CLASSIFICAÇÃO (Experiments/results/sprint6/classificacao/resumo_metricas.txt)
+   Dados: [PREENCHER] mensagens após balancear | treino [ ] / validação [ ] / teste [ ] | max_length [ ]
+   Parâmetros treináveis: [PREENCHER] de [PREENCHER] ([ ]%) com --n-blocos [ ] | tempo de treino: [ ] s
+                      | antes (cabeça aleatória) | depois do fine-tuning
+   Acurácia (teste)   | [PREENCHER]              | [PREENCHER]
+   Precisão           | [PREENCHER]              | [PREENCHER]
+   Revocação          | [PREENCHER]              | [PREENCHER]
+   F1                 | [PREENCHER]              | [PREENCHER]
+   Acurácia treino / validação / teste ao final: [PREENCHER]
+   Matriz de confusão (teste): TP [ ] FP [ ] FN [ ] TN [ ]
+   Pontos para discutir:
+   - Antes do treino o desempenho ficou perto do acaso (~50% em base balanceada)? O que isso diz sobre a cabeça aleatória?
+   - Treino x validação x teste: há sobreajuste (treino muito acima do teste)? Veja curvas.png.
+   - Os erros (evaluate_classifier.py) são FP ou FN? Que tipo de mensagem o modelo confunde?
+   - Efeito do freezing: com --n-blocos 0, 1, 2 e -1, como mudam acurácia, parâmetros treináveis e tempo? (opcional)
+
+3. INSTRUCTION FINE-TUNING (Experiments/results/sprint6/instrucoes/resumo_metricas.txt e comparacao_antes_depois.txt)
+   Dados: [PREENCHER] exemplos | treino [ ] / validação [ ] / teste [ ] | modelo [ ] | épocas [ ] | tempo [ ] s
+                           | antes | depois
+   Loss no teste           | [PREENCHER] | [PREENCHER]
+   Perplexity no teste     | [PREENCHER] | [PREENCHER]
+   F1 de palavras          | [PREENCHER] | [PREENCHER]   (n = [ ] respostas)
+   Nota do modelo-juiz     | [PREENCHER ou "não avaliado"] | [PREENCHER ou "não avaliado"]
+   Exemplos qualitativos: cole 2 ou 3 de comparacao_antes_depois.txt e comente.
+   Pontos para discutir:
+   - Antes: o modelo continua o texto do prompt ou responde? Depois: segue a instrução e termina a resposta (<|endoftext|>)?
+   - A perda caiu em treino e validação? Houve sobreajuste?
+   - Limitações: modelo pequeno, poucos dados, avaliação por sobreposição de palavras (penaliza paráfrases).
+
+4. CONCLUSÃO
+   Compare o custo e o resultado de treinar do zero (Sprint 5) com adaptar um modelo pré-treinado (esta sprint):
+   [PREENCHER com a sua conclusão].
