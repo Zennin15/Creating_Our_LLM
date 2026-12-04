@@ -1,0 +1,81 @@
+SPRINT 6 - DOCUMENTAÇÃO: FINE-TUNING PARA CLASSIFICAÇÃO E PARA INSTRUÇÕES (Entregáveis 3, 4 e 5)
+================================================================================================
+Código: Codes/SPRINT_6/ (classification.py, finetune_classifier.py, evaluate_classifier.py, instruction.py,
+        finetune_instruction.py, response_evaluation.py, test_finetuning.py)
+Como rodar (a partir da raiz do repositório): ver Codes/SPRINT_6/README.md
+
+PARTE A - CLASSIFICAÇÃO DE SPAM (Capítulo 6)
+============================================
+Tarefa: receber um SMS e responder spam (1) ou não spam (0).
+
+A.1 Preparação dos dados (classification.py)
+  - Leitura: ler_dataset_spam() aceita o arquivo TSV (SMSSpamCollection) ou CSV com cabeçalho.
+  - Balanceamento: a base tem ~87% de não spam. balancear() sub-amostra a classe majoritária até igualar a minoritária.
+    Sem isso, um modelo que sempre responde "não spam" teria ~87% de acurácia sem aprender nada.
+  - Divisão: 70% treino, 10% validação, 20% teste (embaralhada com seed fixa). O TESTE só é usado na avaliação final.
+  - Pré-processamento: SpamDataset converte texto em Token IDs (tokenizer do GPT-2) e deixa todos com o mesmo tamanho:
+    textos maiores que max_length são truncados; menores recebem padding com <|endoftext|> (id 50256) à direita.
+    max_length = tamanho do maior texto do treino (limitado a 1024, o contexto do modelo).
+  - Lotes: DataLoader com batch_size 8 (treino embaralhado). Tamanho fixo é o que permite empilhar os textos num tensor (B, T).
+
+A.2 Adaptação da camada de saída (preparar_para_classificacao)
+  - O out_head original é Linear(emb_dim -> 50257): um logit por token do vocabulário.
+  - Ele é substituído pela Classification Head, Linear(emb_dim -> 2): um logit por classe.
+  - O modelo continua devolvendo (B, T, num_classes). Usamos os logits do ÚLTIMO token (logits[:, -1, :]): com atenção
+    causal, cada token só enxerga os anteriores, então só o último enxergou a mensagem inteira. É por isso que o
+    padding fica à direita e é por isso que a representação do último token carrega o texto todo.
+
+A.3 Congelamento (freezing) e seleção das camadas treináveis
+  1) Todos os parâmetros recebem requires_grad=False (nenhum gradiente é calculado para eles; o otimizador não os altera).
+  2) A nova cabeça nasce treinável. 3) Descongelamos a LayerNorm final e os últimos N blocos Transformer (--n-blocos).
+    --n-blocos 0: só a cabeça | 1: cabeça + final_norm + último bloco (padrão) | k: últimos k blocos | -1: tudo.
+  Por que congelar? (a) menos parâmetros para atualizar: treino mais rápido e com menos memória; (b) preserva o
+  conhecimento geral de linguagem do pré-treinamento; (c) com poucos dados, treinar tudo favorece sobreajuste e
+  "esquecimento catastrófico". Por que os ÚLTIMOS blocos? As camadas iniciais capturam padrões gerais da língua, úteis para
+  qualquer tarefa; as finais são mais ligadas à tarefa original (prever o próximo token) e as que mais precisam se adaptar.
+  O script imprime a contagem de parâmetros totais, treináveis e congelados. test_finetuning.py confirma que, após um passo
+  de otimização, os parâmetros congelados NÃO mudam e os treináveis mudam.
+
+A.4 Treino
+  Mesmo esqueleto da Sprint 5 (zero_grad -> loss -> backward -> step), com AdamW apenas sobre os parâmetros treináveis,
+  lr 5e-5, weight decay 0,1, 5 épocas. A loss é a cross-entropy entre os 2 logits do último token e o rótulo. A cada
+  eval_freq passos registramos loss de treino e validação; ao fim de cada época, a acurácia.
+
+A.5 Resultado: inferência
+  classificar_texto(texto, ...) recebe um texto, faz o mesmo pré-processamento do treino e devolve a classe e P(spam).
+
+A.6 Avaliação (Entregável 4)
+  Feita no conjunto de TESTE (dados que não participaram do treino). Métricas (metricas_classificacao): acurácia,
+  precisão (dos que chamou de spam, quantos eram), revocação (dos spams, quantos achou) e F1, mais a matriz de confusão.
+  Comparação "antes x depois": ANTES = modelo pré-treinado com a cabeça recém-criada (aleatória), isto é, um modelo que ainda
+  não aprendeu a tarefa; o esperado é desempenho próximo do acaso. DEPOIS = após o fine-tuning. evaluate_classifier.py
+  repete a avaliação a partir do checkpoint e lista as mensagens que o modelo errou.
+
+PARTE B - INSTRUCTION FINE-TUNING (Capítulo 7)
+==============================================
+Diferença para a classificação: NÃO trocamos a camada de saída. O modelo continua prevendo o próximo token; muda o formato dos
+dados. O objetivo é que, depois de "### Response:", o modelo escreva a resposta pedida em vez de só continuar o texto.
+
+B.1 Estrutura do conjunto de dados
+  Lista de exemplos com 3 campos: instruction (o que fazer), input (contexto opcional, pode ser vazio) e output (resposta
+  esperada). Divisão: 85% treino, 5% validação, 10% teste.
+
+B.2 Preparação (instruction.py)
+  1) Formatação (estilo Alpaca): cabeçalho padrão + "### Instruction:" + instrução [+ "### Input:" + entrada, se houver] +
+     "### Response:" + resposta. Na inferência o modelo recebe tudo até "### Response:" e continua dali.
+  2) Tokenização com o tokenizer do GPT-2.
+  3) Lotes (Collate): cada exemplo ganha um <|endoftext|> final (o modelo aprende a parar); os exemplos de um lote são
+     completados com padding até o tamanho do maior; entrada = tokens[:-1], alvo = tokens[1:] (deslocado em 1).
+  4) Máscara: no alvo, as posições de padding viram -100, valor que o cross_entropy ignora; mantemos o primeiro
+     <|endoftext|> de cada exemplo. Opcional (--mascarar-instrucao): também -100 nos tokens do prompt, para a loss contar só a resposta.
+  Exemplos mais longos que --max-length são truncados.
+
+B.3 Treino
+  Reaproveita treinar_modelo() e calc_loss_batch() da Sprint 5 (AdamW, lr 5e-5, weight decay 0,1, 2 épocas). Aqui todos os
+  parâmetros são treináveis. É o mesmo laço de treino do pré-treinamento; só os dados mudaram.
+
+B.4 Avaliação das respostas (response_evaluation.py)
+  1) Loss/perplexity no conjunto de teste, antes e depois. 2) Sobreposição com a resposta esperada (F1 de palavras e
+  acerto exato) em N exemplos do teste. 3) Opcional: nota de 0 a 100 dada por um modelo-juiz (Llama 3 via Ollama),
+  como no livro. Respostas "antes" e "depois" ficam lado a lado em comparacao_antes_depois.txt.
+  Limitação: não existe uma única resposta certa; o F1 de palavras penaliza paráfrases boas. Por isso combinamos as três visões.

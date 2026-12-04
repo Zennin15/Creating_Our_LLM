@@ -1,0 +1,72 @@
+SPRINT 6 - DOCUMENTAÇÃO: CARREGAMENTO DE PESOS PRÉ-TREINADOS (Entregável 2)
+============================================================================
+Código: Codes/SPRINT_6/load_pretrained.py
+Validação: python Codes/SPRINT_6/test_finetuning.py (24 testes; inclui a comparação com o GPT-2 do Hugging Face)
+Como rodar (a partir da raiz do repositório): ver Codes/SPRINT_6/README.md
+
+1. OBJETIVO
+===========
+Até a Sprint 5 o nosso GPT começava com pesos ALEATÓRIOS e aprendia só com o the-verdict.txt (~20 mil caracteres).
+Nesta sprint usamos pesos PRÉ-TREINADOS: parâmetros que a OpenAI já treinou no GPT-2 com uma quantidade enorme de texto.
+Em vez de usar o código da OpenAI, COPIAMOS esses pesos para dentro da arquitetura que NÓS implementamos (GPTModel).
+Se cada tensor for para o componente certo, o nosso modelo passa a se comportar como o GPT-2 original.
+
+2. COMO OS PARÂMETROS SE ASSOCIAM AOS COMPONENTES DA NOSSA ARQUITETURA
+=====================================================================
+    GPT-2 (Hugging Face)              ->  nosso GPTModel
+    wte.weight                        ->  tok_emb.weight             embedding de tokens (50257 x emb_dim)
+    wpe.weight                        ->  pos_emb.weight             embedding de posição (1024 x emb_dim)
+    h.i.ln_1.weight / bias            ->  trf_blocks[i].norm1.scale / shift
+    h.i.attn.c_attn.weight / bias     ->  trf_blocks[i].att.W_query / W_key / W_value (.weight e .bias)
+    h.i.attn.c_proj.weight / bias     ->  trf_blocks[i].att.out_proj
+    h.i.ln_2.weight / bias            ->  trf_blocks[i].norm2.scale / shift
+    h.i.mlp.c_fc.weight / bias        ->  trf_blocks[i].ff.layers[0]  (emb_dim -> 4*emb_dim)
+    h.i.mlp.c_proj.weight / bias      ->  trf_blocks[i].ff.layers[2]  (4*emb_dim -> emb_dim)
+    ln_f.weight / bias                ->  final_norm.scale / shift
+    wte.weight (reaproveitado)        ->  out_head.weight            camada de saída (weight tying)
+
+Quatro detalhes que fazem o carregamento falhar se ignorados:
+  a) Transposição. O GPT-2 usa camadas Conv1D, que guardam o peso como (entrada, saída); o nn.Linear guarda
+     (saída, entrada). Por isso aplicamos .T em c_attn, c_proj e nas duas camadas do FeedForward.
+  b) Q, K e V juntos. c_attn tem formato (emb_dim, 3*emb_dim): as três projeções lado a lado. Dividimos em três
+     blocos de emb_dim (torch.split) e atribuímos a W_query, W_key e W_value (e o mesmo para o bias).
+  c) Bias em Q/K/V. O GPT-2 original tem bias nessas projeções; na Sprint 4 usávamos qkv_bias=False. O modelo
+     para pesos pré-treinados precisa de qkv_bias=True (função montar_config).
+  d) Weight tying. O GPT-2 usa a mesma matriz do embedding de tokens na camada de saída. O nosso out_head tem
+     pesos próprios (decisão da Sprint 4), então copiamos wte para dentro dele.
+Cada atribuição confere o formato (_atribuir): se a arquitetura não for a do GPT-2, o código falha com uma
+mensagem apontando a camada, em vez de gerar texto sem sentido.
+
+Configurações suportadas (montar_config): gpt2-small (768/12/12), gpt2-medium (1024/24/16), gpt2-large e gpt2-xl
+(emb_dim / camadas / heads). O contexto padrão é 1024 (tamanho dos pesos de posição); pode-se usar um valor
+menor (os pesos de posição são cortados).
+
+3. COMO VALIDAMOS QUE O CARREGAMENTO ESTÁ CORRETO
+=================================================
+test_finetuning.py cria um GPT2LMHeadModel do Hugging Face minúsculo (pesos aleatórios, sem baixar nada), carrega
+seus pesos no nosso GPTModel e compara os LOGITS das duas implementações para as mesmas entradas. A diferença máxima
+fica na ordem de 1e-7 (ruído de ponto flutuante), inclusive quando o nosso modelo usa contexto menor. Isso confirma
+que cada tensor foi para o lugar certo e que a nossa arquitetura (LayerNorm, atenção causal, GELU por tanh,
+FeedForward 4x, conexões residuais) é equivalente à do GPT-2. Há também um teste de que formatos incompatíveis geram erro.
+
+4. INFERÊNCIA E GERAÇÃO COM OS PESOS CARREGADOS
+===============================================
+load_pretrained.py carrega o GPT-2 no nosso GPTModel e gera texto com o generate() da Sprint 4 (greedy, temperatura
+e top-k), a partir de um prompt. O modelo usado é sempre o nosso GPTModel; a biblioteca transformers só entrega os pesos.
+
+5. PESOS ALEATÓRIOS x PESOS PRÉ-TREINADOS
+=========================================
+O script treina nada: ele cria dois GPTModel com a MESMA arquitetura, um com pesos aleatórios e outro com os pesos do
+GPT-2, e compara (mesmo prompt, mesma seed e mesmos parâmetros de geração):
+  - o texto gerado;
+  - a loss e a perplexity no the-verdict.txt (janelas de 256 tokens).
+Leitura esperada (conceitual; os números medidos ficam em Experiments/results/sprint6/pesos_pretreinados/comparacao.txt):
+  - Pesos aleatórios: probabilidades quase uniformes sobre o vocabulário; loss perto de ln(50257) = 10,82 e perplexity
+    perto de 50257 (o mesmo "estado inicial" medido na Sprint 5); o texto gerado é uma sequência sem sentido.
+  - Pesos pré-treinados: loss e perplexity muito menores, sem nenhum passo de treino neste texto, e frases gramaticais
+    e coerentes; o modelo já "sabe" a língua porque aprendeu a prever o próximo token em uma enorme quantidade de texto.
+  - Custo: o modelo da Sprint 5 aprendeu com ~20 mil caracteres em minutos; o GPT-2 foi treinado em milhões de
+    documentos com muito mais computação. Carregar os pesos leva segundos. Por isso o fluxo moderno é carregar um modelo
+    pré-treinado e adaptá-lo (fine-tuning), em vez de treinar do zero (Entregáveis 3 a 5).
+
+[PREENCHER na entrega: cole aqui os números e os textos de comparacao.txt gerado na sua máquina.]

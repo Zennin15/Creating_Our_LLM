@@ -1,0 +1,113 @@
+CAPÍTULO 6
+
+1. Pretrained Weights (Pesos Pré-treinados)
+
+Definição: Parâmetros numéricos (matrizes de atenção, projeções lineares, embeddings e normalizações) obtidos após um treinamento inicial em larga escala — no caso do GPT-2, via modelagem autoregressiva do próximo token em grandes corpora textuais (como o WebText).
+
+Função no treinamento: Servem como ponto de partida inicializado com conhecimento linguístico, sintático e semântico geral, evitando iniciar o treinamento com valores aleatórios.
+
+Relação: Constituem o estado inicial das camadas do Transformer antes de qualquer Fine-Tuning. Podem ser mantidos como Frozen Layers ou ajustados como Trainable Parameters, enquanto a cabeça original de previsão de vocabulário (LM Head) pode ser substituída por uma Classification Head em tarefas de classificação.
+
+2. Transfer Learning (Aprendizagem por Transferência)
+
+Definição: Paradigma de aprendizado de máquina em que representações e padrões aprendidos em uma tarefa ou domínio de origem (previsão do próximo token em texto amplo) são reaproveitados em uma nova tarefa ou domínio-alvo.
+
+Função no treinamento: Reduz drasticamente o volume de dados rotulados e o custo computacional necessários para adaptar o modelo a problemas específicos.
+
+Relação: É o princípio que conecta os Pretrained Weights ao Fine-Tuning (seja Classification Fine-Tuning ou Instruction Fine-Tuning), permitindo que os blocos de atenção e embeddings do GPT-2 atuem como extratores de contexto reutilizáveis.
+
+3. Fine-Tuning (Ajuste Fino)
+
+Definição: Etapa de treinamento subsequente ao pré-treinamento em que um modelo já inicializado continua a ser treinado (geralmente com taxa de aprendizado menor) em um conjunto de dados mais específico ou formatado para uma tarefa.
+
+Função no treinamento: Especializa os comportamentos gerais adquiridos no pré-treinamento para atender ao objetivo da tarefa-alvo sem descartar o conhecimento prévio.
+
+Relação: Atua sobre os Trainable Parameters do GPT-2 alimentados por Training Batches, podendo envolver desde o ajuste completo da rede até o congelamento parcial em Frozen Layers ou a adição de uma Classification Head.
+
+4. Supervised Fine-Tuning (SFT — Ajuste Fino Supervisionado)
+
+Definição: Forma de Fine-Tuning baseada em aprendizado supervisionado, na qual o modelo é treinado sobre pares de entrada e saída desejada (rótulos de classe ou respostas-alvo), minimizando uma função de perda em relação ao gabarito.
+
+Função no treinamento: Fornece sinais explícitos de correção para alinhar as predições do modelo às respostas esperadas nos exemplos de treino.
+
+Relação: É o mecanismo central tanto do Classification Fine-Tuning (usando rótulos discretos e Classification Head) quanto do Instruction Fine-Tuning (usando pares instrução/resposta de um Instruction Dataset e perda de next-token prediction sobre os tokens da resposta).
+
+5. Classification Fine-Tuning (Ajuste Fino para Classificação)
+
+Definição: Adaptação do GPT-2 para tarefas discriminativas de categorização (como análise de sentimento ou detecção de spam), atribuindo uma classe a uma sequência de entrada.
+
+Função no treinamento: Transforma a capacidade de representação contextual do GPT-2 em um classificador supervisionado treinado com perda de classificação (como cross-entropy entre logits de classes e rótulo verdadeiro).
+
+Relação: Substitui ou complementa a saída de vocabulário por uma Classification Head, tipicamente lendo a representação do último token da sequência (devido à atenção causal do GPT-2), e avalia o desempenho com Classification Accuracy.
+
+6. Instruction Fine-Tuning (Ajuste Fino por Instruções)
+
+Definição: Variante de Fine-Tuning (um tipo de Supervised Fine-Tuning) em que o modelo é treinado para seguir comandos, perguntas ou diretrizes em linguagem natural e produzir respostas adequadas.
+
+Função no treinamento: Ensina o GPT-2 a interpretar o formato de instruções e responder de maneira útil e aderente ao pedido, em vez de apenas continuar trechos de texto narrativos ou web.
+
+Relação: Utiliza um Instruction Dataset, mantém a arquitetura autoregressiva padrão de previsão de tokens do GPT-2 (em vez de uma Classification Head fixa) e tem sua qualidade julgada por Response Evaluation em um Evaluation Dataset.
+
+7. Classification Head (Cabeça de Classificação)
+
+Definição: Camada final (em geral uma camada linear projetando o vetor oculto de dimensão hidden_size para o número de classes) acoplada ao topo do corpo do modelo para tarefas de classificação.
+
+Função no treinamento: Converte os estados ocultos contextuais produzidos pelos blocos do GPT-2 em logits correspondentes às classes da tarefa.
+
+Relação: Entra no lugar da cabeça padrão de modelagem de linguagem sobre o vocabulário durante o Classification Fine-Tuning; no GPT-2 (que usa atenção causal da esquerda para a direita), costuma receber o vetor oculto do último token da entrada, onde toda a sequência já foi agregada.
+
+8. Frozen Layers (Camadas Congeladas)
+
+Definição: Camadas ou subcomponentes do modelo cujos pesos têm o cálculo/aplicação de gradientes desativado durante uma fase de treinamento, permanecendo inalterados.
+
+Função no treinamento: Preserva representações estáveis aprendidas no pré-treinamento, reduz uso de memória (menos estados de otimizador e ativações salvas para retropropagação) e diminui o risco de overfitting ou esquecimento catastrófico em conjuntos de dados pequenos.
+
+Relação: Podem incluir os embeddings iniciais ou os primeiros blocos Transformer do GPT-2, enquanto camadas superiores ou a Classification Head permanecem como Trainable Parameters.
+
+9. Trainable Parameters (Parâmetros Treináveis)
+
+Definição: Conjunto de pesos e vieses do modelo que recebem atualizações do otimizador (como AdamW) durante a retropropagação do erro.
+
+Função no treinamento: Permitem que o modelo adapte suas ativações e fronteiras de decisão aos padrões específicos dos Training Batches.
+
+Relação: Correspondem a todos os parâmetros fora das Frozen Layers — por exemplo, os pesos da Classification Head, os últimos blocos de atenção/MLP ou todos os pesos do GPT-2 quando nenhum bloco é congelado.
+
+10. Instruction Dataset (Conjunto de Dados de Instruções)
+
+Definição: Coleção estruturada de exemplos contendo instruções/prompts (e, opcionalmente, contextos/entradas) pareados com respostas-alvo esperadas.
+
+Função no treinamento: Fornece a matéria-prima de Supervised Fine-Tuning para ensinar o modelo a mapear pedidos variados a respostas bem formatadas e pertinentes.
+
+Relação: É fatiado em Training Batches para o Instruction Fine-Tuning do GPT-2 (e separado de um Evaluation Dataset para medir generalização), exigindo que os campos de instrução e resposta sejam tokenizados segundo o vocabulário e o limite de contexto do GPT-2.
+
+11. Training Batch (Lote de Treinamento)
+
+Definição: Subconjunto de amostras de treinamento (sequências tokenizadas e eventualmente acolchoadas/padded ao mesmo comprimento) processado em conjunto em uma única iteração de atualização de pesos.
+
+Função no treinamento: Estabiliza as estimativas de gradiente em relação ao ruído de uma única amostra e aproveita o paralelismo matricial do hardware durante o forward e o backward pass.
+
+Relação: Alimenta as camadas de token e positional embedding e os blocos Transformer do GPT-2 simultaneamente para N sequências, determinando quantos exemplos atualizam os Trainable Parameters a cada passo de Fine-Tuning.
+
+12. Classification Accuracy (Acurácia de Classificação)
+
+Definição: Métrica de avaliação dada pela proporção de predições corretas sobre o total de exemplos avaliados.
+
+Função no treinamento: Monitora ao final de passos ou épocas o quão bem o modelo está acertando as categorias da tarefa-alvo, ajudando a detectar overfitting ou a selecionar o melhor checkpoint.
+
+Relação: Aplica-se diretamente às saídas da Classification Head no Classification Fine-Tuning (comparando a classe de maior logit com o rótulo verdadeiro no Evaluation Dataset), sendo inadequada por si só para avaliar geração aberta no Instruction Fine-Tuning.
+
+13. Evaluation Dataset (Conjunto de Avaliação)
+
+Definição: Conjunto de dados separado do conjunto de treinamento (sem vazamento de exemplos usados na atualização dos pesos) reservado para mensurar o desempenho do modelo em dados não vistos.
+
+Função no treinamento: Verifica a capacidade de generalização durante e após o Fine-Tuning, orientando ajustes de hiperparâmetros e interrupção antecipada (early stopping).
+
+Relação: Passa pelo mesmo pipeline de tokenização e forward do GPT-2 (com Trainable Parameters fixos durante a medição), servindo de base tanto para calcular Classification Accuracy quanto para conduzir a Response Evaluation.
+
+14. Response Evaluation (Avaliação de Respostas)
+
+Definição: Processo de analisar e pontuar os textos gerados pelo modelo em resposta a prompts quanto a critérios como correção factual, aderência à instrução, coerência, fluência e segurança (via métricas automáticas, avaliação humana ou modelos avaliadores).
+
+Função no treinamento: Mede a qualidade prática das saídas generativas, já que a acurácia de token isolado ou a perda numérica não capturam nuances de utilidade e clareza da resposta final.
+
+Relação: É o critério principal após o Instruction Fine-Tuning do GPT-2 sobre o Evaluation Dataset, avaliando o texto decodificado autoregressivamente pelo modelo a partir de suas camadas e pesos ajustados.
